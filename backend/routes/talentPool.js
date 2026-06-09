@@ -3,7 +3,7 @@ const router = express.Router();
 const TalentPool = require('../models/TalentPool');
 const Candidate = require('../models/Candidate');
 const Position = require('../models/Position');
-const { sendActivationIntent } = require('../services/activationService');
+const { sendActivationIntent, SEND_RESULT } = require('../services/activationService');
 
 function generateCandidateNo() {
   const date = new Date();
@@ -65,34 +65,44 @@ router.post('/:id/activate', async (req, res) => {
   const talent = await TalentPool.findById(req.params.id);
   if (!talent) return res.status(404).json({ success: false, message: '人才库记录不存在' });
 
-  try {
-    const sendResult = await sendActivationIntent(talent);
+  const sendResult = await sendActivationIntent(talent);
 
-    talent.lastContactAt = sendResult.sentAt;
-    talent.status = '已激活';
-    talent.reminderSent = false;
-    talent.activationSentAt = sendResult.sentAt;
-    talent.activationFailedCount = 0;
-    talent.lastActivationError = undefined;
-    const updated = await talent.save();
-
-    res.json({
-      success: true,
-      message: sendResult.message,
-      data: updated
-    });
-  } catch (sendErr) {
+  if (sendResult && sendResult.verdict === SEND_RESULT.SUCCESS && sendResult.success === true && sendResult.sentAt) {
     try {
-      talent.activationFailedCount = (talent.activationFailedCount || 0) + 1;
-      talent.lastActivationError = sendErr.message;
-      await talent.save();
-    } catch (_) {}
+      talent.lastContactAt = sendResult.sentAt;
+      talent.status = '已激活';
+      talent.reminderSent = false;
+      talent.activationSentAt = sendResult.sentAt;
+      talent.activationFailedCount = 0;
+      talent.lastActivationError = undefined;
+      const updated = await talent.save();
 
-    res.status(422).json({
-      success: false,
-      message: sendErr.message || '激活意向发送失败'
-    });
+      return res.json({
+        success: true,
+        verdict: SEND_RESULT.SUCCESS,
+        message: sendResult.message,
+        data: updated
+      });
+    } catch (saveErr) {
+      return res.status(500).json({
+        success: false,
+        verdict: SEND_RESULT.UNCERTAIN,
+        message: `激活意向已发送成功，但更新人才库状态失败：${saveErr.message}`
+      });
+    }
   }
+
+  try {
+    talent.activationFailedCount = (talent.activationFailedCount || 0) + 1;
+    talent.lastActivationError = sendResult?.message || '激活意向发送失败';
+    await talent.save();
+  } catch (_) {}
+
+  return res.status(422).json({
+    success: false,
+    verdict: sendResult?.verdict || SEND_RESULT.FAILURE,
+    message: sendResult?.message || '激活意向发送失败'
+  });
 });
 
 router.post('/:id/create-candidate', async (req, res) => {
@@ -107,18 +117,18 @@ router.post('/:id/create-candidate', async (req, res) => {
 
   if (!talent.phone) return res.status(400).json({ success: false, message: '人才缺少联系电话，无法创建候选人' });
 
-  let sendResult;
-  try {
-    sendResult = await sendActivationIntent(talent);
-  } catch (sendErr) {
+  const sendResult = await sendActivationIntent(talent);
+
+  if (!sendResult || sendResult.verdict !== SEND_RESULT.SUCCESS || sendResult.success !== true || !sendResult.sentAt) {
     try {
       talent.activationFailedCount = (talent.activationFailedCount || 0) + 1;
-      talent.lastActivationError = sendErr.message;
+      talent.lastActivationError = sendResult?.message || '激活意向发送失败';
       await talent.save();
     } catch (_) {}
     return res.status(422).json({
       success: false,
-      message: `${sendErr.message}，候选人未创建`
+      verdict: sendResult?.verdict || SEND_RESULT.FAILURE,
+      message: `${sendResult?.message || '激活意向发送失败'}，候选人未创建`
     });
   }
 
@@ -154,6 +164,7 @@ router.post('/:id/create-candidate', async (req, res) => {
   } catch (candidateErr) {
     return res.status(500).json({
       success: false,
+      verdict: SEND_RESULT.UNCERTAIN,
       message: `激活意向已发送成功，但创建候选人失败：${candidateErr.message}`
     });
   }
@@ -170,12 +181,14 @@ router.post('/:id/create-candidate', async (req, res) => {
     await Candidate.findByIdAndDelete(savedCandidate._id);
     return res.status(500).json({
       success: false,
+      verdict: SEND_RESULT.UNCERTAIN,
       message: `激活意向已发送成功，但更新人才库状态失败，已回滚候选人创建：${updateErr.message}`
     });
   }
 
   res.status(201).json({
     success: true,
+    verdict: SEND_RESULT.SUCCESS,
     message: `${sendResult.message}，已创建候选人`,
     data: savedCandidate
   });

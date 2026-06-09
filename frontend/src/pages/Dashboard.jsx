@@ -265,11 +265,25 @@ export default function Dashboard() {
           <div className="space-y-3 max-h-[480px] overflow-y-auto pr-1">
             {reminders.map((t) => {
               const days = getDaysSince(t.lastContactAt || t.addedAt)
+              const isSendingThis =
+                sendingId === `contact-${t._id}` ||
+                sendingId === `activate-${t._id}` ||
+                sendingId === `create-${t._id}`
               return (
                 <div
                   key={t._id}
-                  className="rounded-lg border border-gray-200 bg-gray-50/50 p-4 hover:bg-gray-50 transition-colors"
+                  className={`rounded-lg border p-4 transition-all ${
+                    isSendingThis
+                      ? 'border-indigo-200 bg-indigo-50/30 opacity-60 pointer-events-none'
+                      : 'border-gray-200 bg-gray-50/50 hover:bg-gray-50'
+                  }`}
                 >
+                  {isSendingThis && (
+                    <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-indigo-700">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      正在发送激活意向，请稍候...
+                    </div>
+                  )}
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
