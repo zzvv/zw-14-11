@@ -9,6 +9,7 @@ export const RecruitProvider = ({ children }) => {
   const [candidates, setCandidates] = useState([])
   const [interviews, setInterviews] = useState([])
   const [talents, setTalents] = useState([])
+  const [reminders, setReminders] = useState([])
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -63,6 +64,40 @@ export const RecruitProvider = ({ children }) => {
     } catch (err) { console.error(err) }
   }, [])
 
+  const fetchReminders = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await axios.get(`${API_BASE}/dashboard/reminders`)
+      setReminders(res.data.data || [])
+    } catch (err) { console.error(err) }
+    finally { setLoading(false) }
+  }, [])
+
+  const contactTalent = async (id) => {
+    const res = await axios.post(`${API_BASE}/talent-pool/${id}/contact`)
+    await fetchTalents()
+    await fetchReminders()
+    await fetchStats()
+    return res.data
+  }
+
+  const activateTalent = async (id) => {
+    const res = await axios.post(`${API_BASE}/talent-pool/${id}/activate`)
+    await fetchTalents()
+    await fetchReminders()
+    await fetchStats()
+    return res.data
+  }
+
+  const createCandidateFromTalent = async (talentId, positionId) => {
+    const res = await axios.post(`${API_BASE}/talent-pool/${talentId}/create-candidate`, { positionId })
+    await fetchCandidates()
+    await fetchTalents()
+    await fetchReminders()
+    await fetchStats()
+    return res.data
+  }
+
   const createPosition = async (data) => {
     const res = await axios.post(`${API_BASE}/positions`, data)
     await fetchPositions()
@@ -107,14 +142,15 @@ export const RecruitProvider = ({ children }) => {
     fetchInterviews()
     fetchTalents()
     fetchStats()
-  }, [fetchPositions, fetchCandidates, fetchInterviews, fetchTalents, fetchStats])
+    fetchReminders()
+  }, [fetchPositions, fetchCandidates, fetchInterviews, fetchTalents, fetchStats, fetchReminders])
 
   return (
     <RecruitContext.Provider value={{
-      positions, candidates, interviews, talents, stats, loading,
-      fetchPositions, fetchCandidates, fetchInterviews, fetchTalents, fetchStats,
+      positions, candidates, interviews, talents, reminders, stats, loading,
+      fetchPositions, fetchCandidates, fetchInterviews, fetchTalents, fetchStats, fetchReminders,
       createPosition, createCandidate, advanceCandidate, rollbackCandidate, rejectCandidate,
-      createInterview, submitEvaluation
+      createInterview, submitEvaluation, contactTalent, activateTalent, createCandidateFromTalent
     }}>
       {children}
     </RecruitContext.Provider>

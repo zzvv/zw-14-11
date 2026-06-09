@@ -36,7 +36,8 @@ const candidateSchema = new mongoose.Schema({
   tags: [{ type: String }],
   isInTalentPool: { type: Boolean, default: false },
   talentPoolAddedAt: { type: Date },
-  talentPoolExpiryReminder: { type: Boolean, default: false }
+  talentPoolExpiryReminder: { type: Boolean, default: false },
+  talentPoolId: { type: mongoose.Schema.Types.ObjectId, ref: 'TalentPool' }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Candidate', candidateSchema);

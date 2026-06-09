@@ -20,10 +20,37 @@ router.get('/stats', async (req, res) => {
       status: '待面试'
     });
 
+    const sixMonthsAgo = moment().subtract(6, 'months').toDate();
+    const pendingReminders = await TalentPool.countDocuments({
+      status: '未联系',
+      $or: [
+        { lastContactAt: { $exists: false } },
+        { lastContactAt: null },
+        { lastContactAt: { $lte: sixMonthsAgo } }
+      ]
+    });
+
     res.json({
       success: true,
-      data: { totalPositions, openPositions, totalCandidates, activeCandidates, hiredCount, rejectedCount, talentPoolCount, upcomingInterviews }
+      data: { totalPositions, openPositions, totalCandidates, activeCandidates, hiredCount, rejectedCount, talentPoolCount, upcomingInterviews, pendingReminders }
     });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.get('/reminders', async (req, res) => {
+  try {
+    const sixMonthsAgo = moment().subtract(6, 'months').toDate();
+    const list = await TalentPool.find({
+      status: '未联系',
+      $or: [
+        { lastContactAt: { $exists: false } },
+        { lastContactAt: null },
+        { lastContactAt: { $lte: sixMonthsAgo } }
+      ]
+    }).sort({ addedAt: -1 });
+    res.json({ success: true, data: list });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
