@@ -75,6 +75,9 @@ export const RecruitProvider = ({ children }) => {
 
   const contactTalent = async (id) => {
     const res = await axios.post(`${API_BASE}/talent-pool/${id}/contact`)
+    if (!res.data?.success) {
+      throw new Error(res.data?.message || '操作失败')
+    }
     await fetchTalents()
     await fetchReminders()
     await fetchStats()
@@ -82,20 +85,40 @@ export const RecruitProvider = ({ children }) => {
   }
 
   const activateTalent = async (id) => {
-    const res = await axios.post(`${API_BASE}/talent-pool/${id}/activate`)
-    await fetchTalents()
-    await fetchReminders()
-    await fetchStats()
-    return res.data
+    try {
+      const res = await axios.post(`${API_BASE}/talent-pool/${id}/activate`)
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || '激活意向发送失败')
+      }
+      await fetchTalents()
+      await fetchReminders()
+      await fetchStats()
+      return res.data
+    } catch (err) {
+      if (err.response?.data) {
+        throw new Error(err.response.data.message || '激活意向发送失败')
+      }
+      throw err
+    }
   }
 
   const createCandidateFromTalent = async (talentId, positionId) => {
-    const res = await axios.post(`${API_BASE}/talent-pool/${talentId}/create-candidate`, { positionId })
-    await fetchCandidates()
-    await fetchTalents()
-    await fetchReminders()
-    await fetchStats()
-    return res.data
+    try {
+      const res = await axios.post(`${API_BASE}/talent-pool/${talentId}/create-candidate`, { positionId })
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || '创建候选人失败')
+      }
+      await fetchCandidates()
+      await fetchTalents()
+      await fetchReminders()
+      await fetchStats()
+      return res.data
+    } catch (err) {
+      if (err.response?.data) {
+        throw new Error(err.response.data.message || '创建候选人失败')
+      }
+      throw err
+    }
   }
 
   const createPosition = async (data) => {

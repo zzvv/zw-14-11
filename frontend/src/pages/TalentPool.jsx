@@ -12,6 +12,7 @@ import {
   X,
   CheckCircle,
   XCircle,
+  Loader2,
 } from 'lucide-react'
 
 const statusOptions = [
@@ -69,12 +70,12 @@ export default function TalentPool() {
   const [showPositionModal, setShowPositionModal] = useState(false)
   const [selectedTalent, setSelectedTalent] = useState(null)
   const [selectedPositionId, setSelectedPositionId] = useState('')
-  const [actionLoading, setActionLoading] = useState(false)
+  const [sendingId, setSendingId] = useState(null)
   const [toast, setToast] = useState({ type: '', message: '', visible: false })
 
   const showToast = (type, message) => {
     setToast({ type, message, visible: true })
-    setTimeout(() => setToast({ type: '', message: '', visible: false }), 3000)
+    setTimeout(() => setToast({ type: '', message: '', visible: false }), 3500)
   }
 
   useEffect(() => {
@@ -88,26 +89,26 @@ export default function TalentPool() {
   }
 
   const handleContact = async (id, name) => {
-    setActionLoading(true)
+    setSendingId(`contact-${id}`)
     try {
-      await contactTalent(id)
-      showToast('success', `已记录与「${name}」的联系时间`)
+      const result = await contactTalent(id)
+      showToast('success', result?.message || `已记录与「${name}」的联系时间`)
     } catch (err) {
-      showToast('error', `记录联系失败：${err.response?.data?.message || err.message}`)
+      showToast('error', err.message || `记录联系失败`)
     } finally {
-      setActionLoading(false)
+      setSendingId(null)
     }
   }
 
   const handleActivate = async (id, name) => {
-    setActionLoading(true)
+    setSendingId(`activate-${id}`)
     try {
-      await activateTalent(id)
-      showToast('success', `已向「${name}」发送激活意向并记录联系时间`)
+      const result = await activateTalent(id)
+      showToast('success', result?.message || `已向「${name}」发送激活意向并记录联系时间`)
     } catch (err) {
-      showToast('error', `发送激活意向失败：${err.response?.data?.message || err.message}`)
+      showToast('error', err.message || `发送激活意向失败`)
     } finally {
-      setActionLoading(false)
+      setSendingId(null)
     }
   }
 
@@ -119,17 +120,17 @@ export default function TalentPool() {
 
   const handleCreateCandidate = async () => {
     if (!selectedTalent || !selectedPositionId) return
-    setActionLoading(true)
+    setSendingId(`create-${selectedTalent._id}`)
     try {
-      await createCandidateFromTalent(selectedTalent._id, selectedPositionId)
-      showToast('success', `已为「${selectedTalent.name}」创建候选人`)
+      const result = await createCandidateFromTalent(selectedTalent._id, selectedPositionId)
+      showToast('success', result?.message || `已为「${selectedTalent.name}」创建候选人`)
       setShowPositionModal(false)
       setSelectedTalent(null)
       setSelectedPositionId('')
     } catch (err) {
-      showToast('error', `创建候选人失败：${err.response?.data?.message || err.message}`)
+      showToast('error', err.message || `创建候选人失败`)
     } finally {
-      setActionLoading(false)
+      setSendingId(null)
     }
   }
 
@@ -298,23 +299,31 @@ export default function TalentPool() {
                 <div className="mt-4 flex items-center gap-2 flex-wrap">
                   <button
                     onClick={() => handleContact(t._id, t.name)}
-                    disabled={actionLoading}
+                    disabled={!!sendingId}
                     className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Mail className="h-3.5 w-3.5" />
-                    标记已联系
+                    {sendingId === `contact-${t._id}` ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Mail className="h-3.5 w-3.5" />
+                    )}
+                    {sendingId === `contact-${t._id}` ? '记录中...' : '标记已联系'}
                   </button>
                   <button
                     onClick={() => handleActivate(t._id, t.name)}
-                    disabled={actionLoading}
+                    disabled={!!sendingId}
                     className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    发送激活意向
+                    {sendingId === `activate-${t._id}` ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    {sendingId === `activate-${t._id}` ? '发送中...' : '发送激活意向'}
                   </button>
                   <button
                     onClick={() => openCreateCandidate(t)}
-                    disabled={actionLoading}
+                    disabled={!!sendingId}
                     className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
@@ -394,17 +403,24 @@ export default function TalentPool() {
                   setSelectedTalent(null)
                   setSelectedPositionId('')
                 }}
-                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                disabled={!!sendingId}
+                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 取消
               </button>
               <button
                 onClick={handleCreateCandidate}
-                disabled={!selectedPositionId || actionLoading}
+                disabled={!selectedPositionId || !!sendingId}
                 className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <UserPlus className="h-4 w-4" />
-                创建候选人
+                {sendingId && selectedTalent && sendingId === `create-${selectedTalent._id}` ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <UserPlus className="h-4 w-4" />
+                )}
+                {sendingId && selectedTalent && sendingId === `create-${selectedTalent._id}`
+                  ? '发送并创建中...'
+                  : '创建候选人'}
               </button>
             </div>
           </div>

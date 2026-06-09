@@ -20,7 +20,10 @@ const talentPoolSchema = new mongoose.Schema({
   addedAt: { type: Date, default: Date.now },
   lastContactAt: { type: Date },
   status: { type: String, enum: ['未联系', '已联系', '已激活', '已入职'], default: '未联系' },
-  reminderSent: { type: Boolean, default: false }
+  reminderSent: { type: Boolean, default: false },
+  activationSentAt: { type: Date },
+  activationFailedCount: { type: Number, default: 0 },
+  lastActivationError: { type: String }
 }, { timestamps: true });
 
 module.exports = mongoose.model('TalentPool', talentPoolSchema);
