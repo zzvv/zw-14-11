@@ -43,9 +43,15 @@ cron.schedule('0 0 8 * * *', async () => {
       {
         status: '未联系',
         $or: [
-          { lastContactAt: { $exists: false } },
-          { lastContactAt: null },
-          { lastContactAt: { $lte: sixMonthsAgo } }
+          { lastContactAt: { $lte: sixMonthsAgo } },
+          {
+            lastContactAt: { $exists: false },
+            addedAt: { $lte: sixMonthsAgo }
+          },
+          {
+            lastContactAt: null,
+            addedAt: { $lte: sixMonthsAgo }
+          }
         ]
       },
       { $set: { reminderSent: true } }

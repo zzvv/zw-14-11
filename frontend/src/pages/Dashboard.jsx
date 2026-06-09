@@ -14,6 +14,8 @@ import {
   X,
   AlertTriangle,
   Tag,
+  CheckCircle,
+  XCircle,
 } from 'lucide-react'
 import {
   ResponsiveContainer,
@@ -94,6 +96,12 @@ export default function Dashboard() {
   const [selectedTalent, setSelectedTalent] = useState(null)
   const [selectedPositionId, setSelectedPositionId] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
+  const [toast, setToast] = useState({ type: '', message: '', visible: false })
+
+  const showToast = (type, message) => {
+    setToast({ type, message, visible: true })
+    setTimeout(() => setToast({ type: '', message: '', visible: false }), 3000)
+  }
 
   useEffect(() => {
     fetchStats()
@@ -105,19 +113,25 @@ export default function Dashboard() {
 
   const openPositions = positions.filter((p) => p.status === '已发布')
 
-  const handleContact = async (id) => {
+  const handleContact = async (id, name) => {
     setActionLoading(true)
     try {
       await contactTalent(id)
+      showToast('success', `已记录与「${name}」的联系时间`)
+    } catch (err) {
+      showToast('error', `记录联系失败：${err.response?.data?.message || err.message}`)
     } finally {
       setActionLoading(false)
     }
   }
 
-  const handleActivate = async (id) => {
+  const handleActivate = async (id, name) => {
     setActionLoading(true)
     try {
       await activateTalent(id)
+      showToast('success', `已向「${name}」发送激活意向并记录联系时间`)
+    } catch (err) {
+      showToast('error', `发送激活意向失败：${err.response?.data?.message || err.message}`)
     } finally {
       setActionLoading(false)
     }
@@ -134,9 +148,12 @@ export default function Dashboard() {
     setActionLoading(true)
     try {
       await createCandidateFromTalent(selectedTalent._id, selectedPositionId)
+      showToast('success', `已为「${selectedTalent.name}」创建候选人`)
       setShowPositionModal(false)
       setSelectedTalent(null)
       setSelectedPositionId('')
+    } catch (err) {
+      showToast('error', `创建候选人失败：${err.response?.data?.message || err.message}`)
     } finally {
       setActionLoading(false)
     }
@@ -321,7 +338,7 @@ export default function Dashboard() {
 
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <button
-                        onClick={() => handleContact(t._id)}
+                        onClick={() => handleContact(t._id, t.name)}
                         disabled={actionLoading}
                         className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
@@ -329,12 +346,12 @@ export default function Dashboard() {
                         标记已联系
                       </button>
                       <button
-                        onClick={() => handleActivate(t._id)}
+                        onClick={() => handleActivate(t._id, t.name)}
                         disabled={actionLoading}
                         className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
-                        激活
+                        发送激活意向
                       </button>
                       <button
                         onClick={() => openCreateCandidate(t)}
@@ -454,6 +471,9 @@ export default function Dashboard() {
                     暂无已发布的职位，请先发布职位
                   </p>
                 )}
+                <p className="mt-2 text-xs text-gray-500">
+                  创建后将自动标记为「已激活」并记录联系时间，同时保留与人才库履历的关联
+                </p>
               </div>
             </div>
 
@@ -477,6 +497,25 @@ export default function Dashboard() {
                 创建候选人
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {toast.visible && (
+        <div className="fixed top-6 right-6 z-[60]">
+          <div
+            className={`flex items-center gap-2 rounded-lg px-4 py-3 shadow-lg border ${
+              toast.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            {toast.type === 'success' ? (
+              <CheckCircle className="h-5 w-5" />
+            ) : (
+              <XCircle className="h-5 w-5" />
+            )}
+            <span className="text-sm font-medium">{toast.message}</span>
           </div>
         </div>
       )}

@@ -47,11 +47,14 @@ router.get('/', async (req, res) => {
 
 router.post('/:id/contact', async (req, res) => {
   try {
-    const doc = await TalentPool.findByIdAndUpdate(req.params.id, {
-      lastContactAt: new Date(),
-      status: '已联系'
-    }, { new: true });
-    res.json({ success: true, data: doc });
+    const doc = await TalentPool.findById(req.params.id);
+    if (!doc) return res.status(404).json({ success: false, message: '人才库记录不存在' });
+
+    doc.lastContactAt = new Date();
+    doc.status = '已联系';
+    doc.reminderSent = false;
+    const updated = await doc.save();
+    res.json({ success: true, data: updated });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -59,11 +62,14 @@ router.post('/:id/contact', async (req, res) => {
 
 router.post('/:id/activate', async (req, res) => {
   try {
-    const doc = await TalentPool.findByIdAndUpdate(req.params.id, {
-      lastContactAt: new Date(),
-      status: '已激活'
-    }, { new: true });
-    res.json({ success: true, data: doc });
+    const doc = await TalentPool.findById(req.params.id);
+    if (!doc) return res.status(404).json({ success: false, message: '人才库记录不存在' });
+
+    doc.lastContactAt = new Date();
+    doc.status = '已激活';
+    doc.reminderSent = false;
+    const updated = await doc.save();
+    res.json({ success: true, data: updated });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -72,11 +78,15 @@ router.post('/:id/activate', async (req, res) => {
 router.post('/:id/create-candidate', async (req, res) => {
   try {
     const { positionId } = req.body;
+    if (!positionId) return res.status(400).json({ success: false, message: '职位ID不能为空' });
+
     const talent = await TalentPool.findById(req.params.id);
     if (!talent) return res.status(404).json({ success: false, message: '人才库记录不存在' });
 
     const position = await Position.findById(positionId);
     if (!position) return res.status(404).json({ success: false, message: '职位不存在' });
+
+    if (!talent.phone) return res.status(400).json({ success: false, message: '人才缺少联系电话，无法创建候选人' });
 
     const candidateNo = generateCandidateNo();
 
@@ -104,14 +114,19 @@ router.post('/:id/create-candidate', async (req, res) => {
       }]
     });
 
-    await candidate.save();
+    const savedCandidate = await candidate.save();
 
-    await TalentPool.findByIdAndUpdate(req.params.id, {
-      lastContactAt: new Date(),
-      status: '已激活'
-    });
+    try {
+      talent.lastContactAt = new Date();
+      talent.status = '已激活';
+      talent.reminderSent = false;
+      await talent.save();
+    } catch (updateErr) {
+      await Candidate.findByIdAndDelete(savedCandidate._id);
+      throw new Error(`更新人才库状态失败，已回滚候选人创建：${updateErr.message}`);
+    }
 
-    res.status(201).json({ success: true, data: candidate });
+    res.status(201).json({ success: true, data: savedCandidate });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

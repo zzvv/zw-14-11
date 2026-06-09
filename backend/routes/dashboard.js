@@ -24,9 +24,15 @@ router.get('/stats', async (req, res) => {
     const pendingReminders = await TalentPool.countDocuments({
       status: '未联系',
       $or: [
-        { lastContactAt: { $exists: false } },
-        { lastContactAt: null },
-        { lastContactAt: { $lte: sixMonthsAgo } }
+        { lastContactAt: { $lte: sixMonthsAgo } },
+        {
+          lastContactAt: { $exists: false },
+          addedAt: { $lte: sixMonthsAgo }
+        },
+        {
+          lastContactAt: null,
+          addedAt: { $lte: sixMonthsAgo }
+        }
       ]
     });
 
@@ -45,9 +51,15 @@ router.get('/reminders', async (req, res) => {
     const list = await TalentPool.find({
       status: '未联系',
       $or: [
-        { lastContactAt: { $exists: false } },
-        { lastContactAt: null },
-        { lastContactAt: { $lte: sixMonthsAgo } }
+        { lastContactAt: { $lte: sixMonthsAgo } },
+        {
+          lastContactAt: { $exists: false },
+          addedAt: { $lte: sixMonthsAgo }
+        },
+        {
+          lastContactAt: null,
+          addedAt: { $lte: sixMonthsAgo }
+        }
       ]
     }).sort({ addedAt: -1 });
     res.json({ success: true, data: list });

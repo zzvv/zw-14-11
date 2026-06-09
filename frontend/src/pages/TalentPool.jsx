@@ -1,18 +1,32 @@
 import { useState, useEffect } from 'react'
 import { useRecruit } from '../context/RecruitContext'
-import { Search, Filter, Mail, RefreshCw, AlertTriangle, Briefcase, Tag } from 'lucide-react'
+import {
+  Search,
+  Filter,
+  Mail,
+  RefreshCw,
+  AlertTriangle,
+  Briefcase,
+  Tag,
+  UserPlus,
+  X,
+  CheckCircle,
+  XCircle,
+} from 'lucide-react'
 
 const statusOptions = [
   { value: '', label: '全部状态' },
-  { value: 'available', label: '可联系' },
-  { value: 'contacted', label: '已联系' },
-  { value: 'unavailable', label: '暂不可用' },
+  { value: '未联系', label: '未联系' },
+  { value: '已联系', label: '已联系' },
+  { value: '已激活', label: '已激活' },
+  { value: '已入职', label: '已入职' },
 ]
 
 const statusBadge = {
-  available: 'bg-emerald-100 text-emerald-700',
-  contacted: 'bg-blue-100 text-blue-700',
-  unavailable: 'bg-gray-100 text-gray-700',
+  未联系: 'bg-gray-100 text-gray-700',
+  已联系: 'bg-blue-100 text-blue-700',
+  已激活: 'bg-emerald-100 text-emerald-700',
+  已入职: 'bg-indigo-100 text-indigo-700',
 }
 
 function isOlderThanSixMonths(dateStr) {
@@ -32,7 +46,15 @@ function formatDate(d) {
 }
 
 export default function TalentPool() {
-  const { talents, loading, fetchTalents } = useRecruit()
+  const {
+    talents,
+    positions,
+    loading,
+    fetchTalents,
+    contactTalent,
+    activateTalent,
+    createCandidateFromTalent,
+  } = useRecruit()
 
   const [filters, setFilters] = useState({
     skills: '',
@@ -44,6 +66,17 @@ export default function TalentPool() {
     keyword: '',
   })
 
+  const [showPositionModal, setShowPositionModal] = useState(false)
+  const [selectedTalent, setSelectedTalent] = useState(null)
+  const [selectedPositionId, setSelectedPositionId] = useState('')
+  const [actionLoading, setActionLoading] = useState(false)
+  const [toast, setToast] = useState({ type: '', message: '', visible: false })
+
+  const showToast = (type, message) => {
+    setToast({ type, message, visible: true })
+    setTimeout(() => setToast({ type: '', message: '', visible: false }), 3000)
+  }
+
   useEffect(() => {
     fetchTalents(filters)
   }, [fetchTalents])
@@ -53,6 +86,54 @@ export default function TalentPool() {
     setFilters(next)
     fetchTalents(next)
   }
+
+  const handleContact = async (id, name) => {
+    setActionLoading(true)
+    try {
+      await contactTalent(id)
+      showToast('success', `已记录与「${name}」的联系时间`)
+    } catch (err) {
+      showToast('error', `记录联系失败：${err.response?.data?.message || err.message}`)
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const handleActivate = async (id, name) => {
+    setActionLoading(true)
+    try {
+      await activateTalent(id)
+      showToast('success', `已向「${name}」发送激活意向并记录联系时间`)
+    } catch (err) {
+      showToast('error', `发送激活意向失败：${err.response?.data?.message || err.message}`)
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const openCreateCandidate = (talent) => {
+    setSelectedTalent(talent)
+    setSelectedPositionId('')
+    setShowPositionModal(true)
+  }
+
+  const handleCreateCandidate = async () => {
+    if (!selectedTalent || !selectedPositionId) return
+    setActionLoading(true)
+    try {
+      await createCandidateFromTalent(selectedTalent._id, selectedPositionId)
+      showToast('success', `已为「${selectedTalent.name}」创建候选人`)
+      setShowPositionModal(false)
+      setSelectedTalent(null)
+      setSelectedPositionId('')
+    } catch (err) {
+      showToast('error', `创建候选人失败：${err.response?.data?.message || err.message}`)
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const openPositions = positions.filter((p) => p.status === '已发布')
 
   return (
     <div className="space-y-4">
@@ -64,14 +145,14 @@ export default function TalentPool() {
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-400" />
             <input
               type="text"
-              placeholder="搜索姓名/技能"
+              placeholder="搜索姓名/公司/职位"
               className="rounded-lg border border-gray-300 pl-9 pr-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               value={filters.keyword}
               onChange={(e) => handleFilterChange('keyword', e.target.value)}
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Filter className="h-4 w-4 text-gray-400" />
             <input
               type="text"
@@ -132,10 +213,10 @@ export default function TalentPool() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {!loading &&
           talents.map((t) => {
-            const old = isOlderThanSixMonths(t.addedAt)
+            const old = isOlderThanSixMonths(t.lastContactAt || t.addedAt)
             return (
               <div
-                key={t.id}
+                key={t._id}
                 className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow"
               >
                 <div className="flex items-start justify-between">
@@ -145,16 +226,17 @@ export default function TalentPool() {
                     </h3>
                     <p className="text-xs text-gray-500 mt-0.5">
                       添加于 {formatDate(t.addedAt)}
+                      {t.lastContactAt && ` · 上次联系 ${formatDate(t.lastContactAt)}`}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    {old && (
+                    {old && t.status === '未联系' && (
                       <span
                         title="超过6个月未更新"
                         className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700"
                       >
                         <AlertTriangle className="h-3 w-3" />
-                        长期未更新
+                        长期未联系
                       </span>
                     )}
                     <span
@@ -162,13 +244,7 @@ export default function TalentPool() {
                         statusBadge[t.status] || 'bg-gray-100 text-gray-700'
                       }`}
                     >
-                      {t.status === 'available'
-                        ? '可联系'
-                        : t.status === 'contacted'
-                        ? '已联系'
-                        : t.status === 'unavailable'
-                        ? '暂不可用'
-                        : t.status || '-'}
+                      {t.status || '-'}
                     </span>
                   </div>
                 </div>
@@ -177,14 +253,27 @@ export default function TalentPool() {
                   <div className="flex items-center gap-2">
                     <Briefcase className="h-4 w-4 text-gray-400" />
                     <span>
-                      {t.experience != null ? `${t.experience} 年经验` : '-'} ·{' '}
-                      {t.expectedSalary || '-'}
+                      {t.experienceYears != null
+                        ? `${t.experienceYears} 年经验`
+                        : '-'}
+                      {t.expectedSalaryMin && t.expectedSalaryMax
+                        ? ` · ${t.expectedSalaryMin}-${t.expectedSalaryMax}K`
+                        : t.expectedSalaryMin
+                        ? ` · ${t.expectedSalaryMin}K+`
+                        : ''}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Tag className="h-4 w-4 text-gray-400" />
-                    <span>原职位：{t.originalPosition || '-'}</span>
+                    <span>原职位：{t.originalPositionName || '-'}</span>
                   </div>
+                  {(t.currentPosition || t.currentCompany) && (
+                    <div className="text-xs text-gray-500">
+                      当前：{t.currentPosition || ''}
+                      {t.currentPosition && t.currentCompany ? ' @ ' : ''}
+                      {t.currentCompany || ''}
+                    </div>
+                  )}
                   {t.rejectStage && (
                     <div className="text-xs text-rose-600">
                       淘汰阶段：{t.rejectStage}
@@ -206,20 +295,140 @@ export default function TalentPool() {
                   </div>
                 )}
 
-                <div className="mt-4 flex items-center gap-2">
-                  <button className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100">
+                <div className="mt-4 flex items-center gap-2 flex-wrap">
+                  <button
+                    onClick={() => handleContact(t._id, t.name)}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
                     <Mail className="h-3.5 w-3.5" />
-                    联系
+                    标记已联系
                   </button>
-                  <button className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100">
+                  <button
+                    onClick={() => handleActivate(t._id, t.name)}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
                     <RefreshCw className="h-3.5 w-3.5" />
-                    激活
+                    发送激活意向
+                  </button>
+                  <button
+                    onClick={() => openCreateCandidate(t)}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    创建候选人
                   </button>
                 </div>
               </div>
             )
           })}
       </div>
+
+      {showPositionModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+              <h3 className="text-base font-semibold text-gray-900">
+                选择目标职位
+              </h3>
+              <button
+                onClick={() => {
+                  setShowPositionModal(false)
+                  setSelectedTalent(null)
+                  setSelectedPositionId('')
+                }}
+                className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="px-5 py-4 space-y-4">
+              {selectedTalent && (
+                <div className="rounded-lg bg-indigo-50 p-3">
+                  <p className="text-sm font-medium text-indigo-900">
+                    {selectedTalent.name}
+                  </p>
+                  <p className="text-xs text-indigo-700 mt-0.5">
+                    {selectedTalent.currentPosition || ''}
+                    {selectedTalent.currentCompany
+                      ? ` @ ${selectedTalent.currentCompany}`
+                      : ''}
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  选择职位
+                </label>
+                <select
+                  value={selectedPositionId}
+                  onChange={(e) => setSelectedPositionId(e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                >
+                  <option value="">请选择职位</option>
+                  {openPositions.map((p) => (
+                    <option key={p._id} value={p._id}>
+                      {p.positionNo} - {p.name}（{p.department}）
+                    </option>
+                  ))}
+                </select>
+                {openPositions.length === 0 && (
+                  <p className="mt-2 text-xs text-amber-600">
+                    暂无已发布的职位，请先发布职位
+                  </p>
+                )}
+                <p className="mt-2 text-xs text-gray-500">
+                  创建后将自动标记为「已激活」并记录联系时间，同时保留与人才库履历的关联
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-4">
+              <button
+                onClick={() => {
+                  setShowPositionModal(false)
+                  setSelectedTalent(null)
+                  setSelectedPositionId('')
+                }}
+                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleCreateCandidate}
+                disabled={!selectedPositionId || actionLoading}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <UserPlus className="h-4 w-4" />
+                创建候选人
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast.visible && (
+        <div className="fixed top-6 right-6 z-[60]">
+          <div
+            className={`flex items-center gap-2 rounded-lg px-4 py-3 shadow-lg border ${
+              toast.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            {toast.type === 'success' ? (
+              <CheckCircle className="h-5 w-5" />
+            ) : (
+              <XCircle className="h-5 w-5" />
+            )}
+            <span className="text-sm font-medium">{toast.message}</span>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
